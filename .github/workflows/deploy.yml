@@ -37,6 +37,9 @@ jobs:
 
       - name: Build with VitePress
         run: npm run docs:build
+        env:
+          VITE_CHAT_BACKEND_URL: ${{ vars.CHAT_BACKEND_URL }}
+          VITE_CHAT_TURNSTILE_SITE_KEY: ${{ vars.CHAT_TURNSTILE_SITE_KEY }}
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

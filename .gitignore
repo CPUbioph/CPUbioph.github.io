@@ -1,0 +1,4 @@
+/chat-worker/.dev.vars*
+/chat-worker/.env*
+/chat-worker/.wrangler/
+/chat-worker/*.pem

@@ -1,0 +1,20 @@
+name = "learn-in-cpu-chat"
+main = "index.mjs"
+compatibility_date = "2026-12-11"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+[vars]
+SITE_ORIGIN = "https://cpubioph.github.io"
+COZE_BOT_ID = "7641204707662282793"
+
+[[ratelimits]]
+name = "NETWORK_RATE"
+namespace_id = "1"
+simple = { limit = 40, period = 60 }
+
+[[ratelimits]]
+name = "SESSION_RATE"
+namespace_id = "2"
+simple = { limit = 6, period = 60 }
