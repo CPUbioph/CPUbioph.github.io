@@ -1,22 +1,14 @@
 import assert from 'node:assert/strict'
-import { generateKeyPairSync, verify } from 'node:crypto'
 import test from 'node:test'
 import worker from './index.mjs'
 
-const { privateKey, publicKey } = generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-})
 const origin = 'https://cpubioph.github.io'
 const allow = { limit: async () => ({ success: true }) }
 const env = {
   SITE_ORIGIN: origin,
+  FASTGPT_API_BASE: 'https://cloud.fastgpt.cn/api',
+  FASTGPT_API_KEY: 'fastgpt-fixture-app-key',
   TURNSTILE_SECRET_KEY: 'fixture-turnstile-secret',
-  COZE_CLIENT_ID: 'fixture-app',
-  COZE_PUBLIC_KEY_ID: 'fixture-kid',
-  COZE_PRIVATE_KEY: privateKey,
-  COZE_BOT_ID: '1234',
   CHAT_SESSION_SECRET: 'fixture-session-secret-more-than-32-characters',
   NETWORK_RATE: allow,
   SESSION_RATE: allow,
@@ -34,9 +26,21 @@ function post(path, body, ticket = '', requestOrigin = origin) {
   })
 }
 
+function sseResponse(frames, chunkSize = 17) {
+  const bytes = new TextEncoder().encode(frames.join(''))
+  return new Response(new ReadableStream({
+    start(controller) {
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        controller.enqueue(bytes.subarray(offset, offset + chunkSize))
+      }
+      controller.close()
+    },
+  }), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } })
+}
+
 const input = { messages: [{ role: 'user', text: '物理化学资料在哪里？' }] }
 
-test('checks origin, visit validation, signed session, and request rate', async (t) => {
+test('checks origin, config, visit validation, signed session, and request rate', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({
     success: true, hostname: 'another-site.test', action: 'learn_chat',
   }))
@@ -45,12 +49,18 @@ test('checks origin, visit validation, signed session, and request rate', async 
   }), env)
   assert.equal(preflight.status, 204)
   assert.equal(preflight.headers.get('Access-Control-Allow-Origin'), origin)
+
   const denied = await worker.fetch(post('/chat', input, '', 'https://another-site.test'), env)
   assert.equal(denied.status, 403)
   assert.equal(denied.headers.get('Access-Control-Allow-Origin'), null)
+
+  assert.equal((await worker.fetch(post('/chat', input), { ...env, FASTGPT_API_KEY: '' })).status, 503)
+  assert.equal((await worker.fetch(post('/chat', input), { ...env, FASTGPT_API_BASE: 'http://insecure.test' })).status, 503)
+
   assert.equal((await worker.fetch(post('/chat', input), env)).status, 401)
   assert.equal((await worker.fetch(post('/chat', input, 'fake.' + 'x'.repeat(43)), env)).status, 401)
   assert.equal(fetch.mock.callCount(), 0)
+
   assert.equal((await worker.fetch(post('/session', { challenge: 'fake' }), env)).status, 403)
   assert.equal((await worker.fetch(post('/session', { challenge: 'fake' }), {
     ...env, NETWORK_RATE: { limit: async () => ({ success: false }) },
@@ -58,63 +68,106 @@ test('checks origin, visit validation, signed session, and request rate', async 
   assert.equal(fetch.mock.callCount(), 1)
 })
 
-test('streams only answer text, calls only the configured bot, and isolates visits', async (t) => {
-  const claims = []
-  const token = 'fixture-upstream-token'
-  const reply = { id: '1', role: 'assistant', type: 'answer', content_type: 'text' }
+test('streams only FastGPT answer text, forwards sanitized messages, and isolates visits', async (t) => {
   const frames = [
-    ['conversation.message.completed', { ...reply, type: 'knowledge', content: 'INTERNAL' }],
-    ['conversation.message.delta', { ...reply, content: '课程' }],
-    ['conversation.message.delta', { ...reply, content: '资料' }],
-    ['conversation.message.completed', { ...reply, content: '课程资料' }],
-    ['conversation.chat.completed', { status: 'completed' }],
+    'event: flowNodeStatus\r\ndata: {"status":"running","name":"知识库搜索"}\r\n\r\n',
+    'data: {"choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"INTERNAL"}}]}\r\n\r\n',
+    'data: {"choices":[{"index":0,"delta":{"content":"物理化学"}}]}\r\n\r\n',
+    'event: answer\r\ndata: {"choices":[{"index":0,"delta":{"content":"资料见课程页"},"finish_reason":"stop"}]}\r\n\r\n',
+    'data: [DONE]\r\n\r\n',
   ]
-  const bytes = new TextEncoder().encode(frames.map(([name, body]) =>
-    `event: ${name}\r\ndata: ${JSON.stringify(body)}\r\n\r\n`,
-  ).join(''))
+  const seenPayloads = []
+
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const body = JSON.parse(options.body)
     if (url.includes('siteverify')) {
       assert.equal(body.secret, env.TURNSTILE_SECRET_KEY)
       return Response.json({ success: true, hostname: new URL(origin).hostname, action: 'learn_chat' })
     }
-    const authorization = options.headers.Authorization.slice(7)
-    if (url.endsWith('/oauth2/token')) {
-      const [header, payload, signature] = authorization.split('.')
-      assert.equal(JSON.parse(Buffer.from(header, 'base64url')).kid, env.COZE_PUBLIC_KEY_ID)
-      assert.ok(verify('RSA-SHA256', Buffer.from(`${header}.${payload}`), publicKey, Buffer.from(signature, 'base64url')))
-      claims.push(JSON.parse(Buffer.from(payload, 'base64url')))
-      assert.equal(body.duration_seconds, 900)
-      return Response.json({ access_token: token })
-    }
-    assert.equal(url, 'https://api.coze.cn/v3/chat')
-    assert.equal(authorization, token)
-    assert.equal(body.bot_id, env.COZE_BOT_ID)
-    assert.equal(body.user_id, claims.at(-1).session_name)
-    assert.equal(body.auto_save_history, false)
-    assert.deepEqual(body.additional_messages[0], {
-      role: 'user', type: 'question', content_type: 'text', content: input.messages[0].text,
-    })
-    return new Response(new ReadableStream({
-      start(controller) {
-        for (let offset = 0; offset < bytes.length; offset += 17) {
-          controller.enqueue(bytes.subarray(offset, offset + 17))
-        }
-        controller.close()
-      },
-    }), { headers: { 'Content-Type': 'text/event-stream' } })
+    assert.equal(url, 'https://cloud.fastgpt.cn/api/v1/chat/completions')
+    assert.equal(options.headers.Authorization, `Bearer ${env.FASTGPT_API_KEY}`)
+    seenPayloads.push(body)
+    return sseResponse(frames)
   })
 
-  for (const visit of ['first', 'second']) {
-    const start = await worker.fetch(post('/session', { challenge: visit }), env)
-    assert.equal(start.status, 200)
-    const { session } = await start.json()
-    const response = await worker.fetch(post('/chat', { ...input, bot_id: 'other-bot' }, session), env)
+  const firstSession = await (await worker.fetch(post('/session', { challenge: 'first' }), env)).json()
+  const secondSession = await (await worker.fetch(post('/session', { challenge: 'second' }), env)).json()
+  assert.notEqual(firstSession.session, secondSession.session)
+
+  const multiTurn = {
+    messages: [
+      { role: 'user', text: '物理化学资料在哪里？' },
+      { role: 'assistant', text: '物理化学资料见课程页' },
+      { role: 'user', text: '有实验报告吗？' },
+    ],
+    chatId: 'client-injected-chat-id',
+    appId: 'other-app',
+  }
+
+  for (const ticket of [firstSession.session, secondSession.session]) {
+    const response = await worker.fetch(post('/chat', multiTurn, ticket), env)
     assert.equal(response.status, 200)
     assert.equal(response.headers.get('Cache-Control'), 'no-store')
     const events = (await response.text()).trim().split('\n').map((line) => JSON.parse(line))
-    assert.deepEqual(events, [{ text: '课程' }, { text: '资料' }, { done: true }])
+    assert.deepEqual(events, [
+      { text: '物理化学' },
+      { text: '资料见课程页' },
+      { done: true },
+    ])
   }
-  assert.notEqual(claims[0].session_name, claims[1].session_name)
-  assert.notEqual(claims[0].jti, claims[1].jti)
+
+  assert.equal(seenPayloads.length, 2)
+  assert.deepEqual(seenPayloads[0], {
+    stream: true,
+    detail: false,
+    messages: [
+      { role: 'user', content: '物理化学资料在哪里？' },
+      { role: 'assistant', content: '物理化学资料见课程页' },
+      { role: 'user', content: '有实验报告吗？' },
+    ],
+  })
+})
+
+test('handles upstream stream errors, empty answers, and truncated streams safely', async (t) => {
+  const cases = [
+    {
+      name: 'empty [DONE]',
+      frames: ['data: [DONE]\n\n'],
+      expected: [{ error: 'empty_answer' }],
+    },
+    {
+      name: 'error event',
+      frames: [
+        'data: {"choices":[{"delta":{"content":"部分"}}]}\n\n',
+        'event: error\ndata: {"message":"quota exceeded"}\n\n',
+      ],
+      expected: [{ text: '部分' }, { error: 'chat_interrupted' }],
+    },
+    {
+      name: 'truncated stream without DONE or finish_reason',
+      frames: ['data: {"choices":[{"delta":{"content":"未完"}}]}\n\n'],
+      expected: [{ text: '未完' }, { error: 'chat_interrupted' }],
+    },
+    {
+      name: 'clean finish_reason stop before EOF',
+      frames: ['data: {"choices":[{"delta":{"content":"完整回答"},"finish_reason":"stop"}]}\n\n'],
+      expected: [{ text: '完整回答' }, { done: true }],
+    },
+  ]
+
+  let index = 0
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.includes('siteverify')) {
+      return Response.json({ success: true, hostname: new URL(origin).hostname, action: 'learn_chat' })
+    }
+    return sseResponse(cases[index++].frames, 13)
+  })
+
+  const { session } = await (await worker.fetch(post('/session', { challenge: 'ok' }), env)).json()
+  for (const item of cases) {
+    const response = await worker.fetch(post('/chat', input, session), env)
+    assert.equal(response.status, 200, item.name)
+    const events = (await response.text()).trim().split('\n').map((line) => JSON.parse(line))
+    assert.deepEqual(events, item.expected, item.name)
+  }
 })

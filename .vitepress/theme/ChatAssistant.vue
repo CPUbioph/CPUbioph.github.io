@@ -190,7 +190,7 @@ function toggle() {
 }
 
 function answerParts(text: string) {
-  return text.split(/(https?:\/\/[^\s<>()\]，。；！？、]+)/g)
+  return text.split(/(https?:\/\/[^\s<>()\]（）【】「」"'，。；！？、]+)/g)
 }
 </script>
 

@@ -7,7 +7,7 @@ preview_urls = false
 
 [vars]
 SITE_ORIGIN = "https://cpubioph.github.io"
-COZE_BOT_ID = "7641204707662282793"
+FASTGPT_API_BASE = "https://cloud.fastgpt.cn/api"
 
 [[ratelimits]]
 name = "NETWORK_RATE"
