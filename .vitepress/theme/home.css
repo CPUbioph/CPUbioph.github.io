@@ -1,0 +1,128 @@
+.learn-home {
+  --home-muted: light-dark(#627889, #acbfcd);
+  --home-hover: light-dark(#11796c, #83d8c3);
+  --home-line: light-dark(#dfe8ef, #35405e);
+  color: light-dark(#163650, #e8eef6);
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+.learn-sections, .learn-home footer {
+  width: min(88%, 1200px);
+  margin-inline: auto;
+}
+
+.learn-sections {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(28px, 5.3vw, 84px);
+  padding-block: clamp(38px, 4.3vw, 68px) 52px;
+}
+
+.learn-sections .courses { --icon-url: url("./icons/books.svg"); }
+.learn-sections .tools { --icon-url: url("./icons/scope.svg"); }
+.learn-sections .resources { --icon-url: url("./icons/compass.svg"); }
+.learn-sections .header-anchor { display: none; }
+
+.learn-sections h2, .learn-sections li a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  line-height: 1.6;
+}
+
+.learn-sections h2 {
+  position: relative;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--home-line);
+  font-weight: 700;
+  font-size: 21px;
+}
+
+.learn-sections h2::before {
+  content: "";
+  width: 35px;
+  height: 35px;
+  background: var(--icon-url) center / contain no-repeat;
+}
+
+.dark .learn-sections .tools h2::before {
+  filter: brightness(1.65);
+}
+
+.learn-sections h2 a {
+  margin-left: auto;
+}
+
+.learn-sections h2 a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.learn-sections ul {
+  margin-top: 10px;
+  list-style: none;
+  padding: 0;
+}
+
+.learn-sections li a {
+  min-height: 46px;
+  padding-block: 10px;
+  color: light-dark(#3b5267, #ccdae5);
+  font-size: 15px;
+}
+
+.learn-sections small {
+  font-size: 13px;
+  color: var(--home-muted);
+  margin-left: auto;
+}
+
+.learn-sections h2 a::after,
+.learn-sections :is(.courses, .resources) li a::after {
+  content: "→";
+  margin-left: auto;
+  color: var(--home-muted);
+  font: 400 23px/1 "Segoe UI Symbol", sans-serif;
+}
+
+.learn-sections .courses li a::after { content: "›"; font: 20px/1 Arial, sans-serif; }
+.learn-sections .resources li a::after { content: "↗"; font-size: 16px; }
+
+.learn-home footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--home-line);
+  padding-block: 23px 76px;
+  font-size: 13px;
+  color: var(--home-muted);
+}
+
+.learn-sections h2:hover, .learn-home a:hover, .learn-home a:hover::after, .learn-home a:hover small {
+  color: var(--home-hover);
+}
+
+.learn-home a:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+@media (max-width: 959px) {
+  .learn-sections { gap: 25px; }
+  .learn-sections h2 { font-size: 19px; gap: 10px; }
+  .learn-sections h2::before { width: 30px; height: 30px; }
+  .learn-sections li a { font-size: 14px; gap: 6px; }
+}
+
+@media (max-width: 767px) {
+  .learn-sections {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 31px 37px;
+  }
+  .learn-sections h2 { padding-bottom: 13px; }
+  .learn-sections ul { margin-top: 5px; }
+  .learn-sections li a { font-size: 15px; min-height: 44px; }
+  .learn-home footer { font-size: 12px; }
+}

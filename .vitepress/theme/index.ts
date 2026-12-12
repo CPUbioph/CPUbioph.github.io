@@ -1,6 +1,7 @@
 import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import ChatAssistant from './ChatAssistant.vue'
+import './navigation.css'
 
 export default {
   extends: DefaultTheme,

@@ -1,0 +1,72 @@
+:root {
+  --vp-nav-logo-height: 34px;
+  --vp-c-brand-1: #1c5c79;
+  --vp-c-brand-2: #157269;
+}
+
+.dark {
+  --vp-c-brand-1: #8dcedd;
+  --vp-c-brand-2: #83d8c3;
+}
+
+.VPNavBar .VPNavBarTitle .title {
+  font: 700 20px/1.15 "Segoe UI", Arial, sans-serif;
+  letter-spacing: -0.025em;
+  color: light-dark(#163650, #e8eef6);
+}
+
+.VPNavBar .VPNavBarTitle .logo {
+  width: auto;
+  margin-right: 11px;
+}
+
+.VPNavBar .VPNavBarMenuLink.active span {
+  box-shadow: inset 0 -3px var(--vp-c-brand-1);
+  font-weight: 700;
+}
+
+@media (min-width: 768px) {
+  .VPNavBar .VPNavBarSearch {
+    order: 1;
+    flex-grow: 0;
+    padding-left: 12px;
+  }
+
+  .VPNavBarSearch .DocSearch-Button {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+    background: transparent;
+  }
+
+  .VPNavBarSearch .DocSearch-Search-Icon {
+    width: 19px;
+    height: 19px;
+    margin: 0;
+  }
+
+  .VPNavBarSearch .DocSearch-Button-Placeholder,
+  .VPNavBarSearch .DocSearch-Button-Keys {
+    display: none;
+  }
+}
+
+@media (min-width: 960px) {
+  :root {
+    --vp-nav-height: 72px;
+    --vp-nav-logo-height: 41px;
+  }
+
+  .VPNavBar:not(.has-sidebar) .container {
+    max-width: min(88vw, 1200px);
+  }
+
+  .VPNavBar .VPNavBarTitle .title {
+    font-size: 23px;
+  }
+
+  .VPNavBar .VPNavBarMenuLink {
+    padding-inline: clamp(12px, 1.25vw, 18px);
+    font-size: 15px;
+  }
+}
